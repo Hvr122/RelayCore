@@ -8,17 +8,17 @@ One process keeps the first workflow easy to trace and test. Each module will ow
 
 ## The problem
 
-A studio loses its connection at the end of a 100 GB upload. The encoder may have accepted the file before the reply disappeared. How can we tell whether to resume, retry, start encoding or ask for review?
+A hospital sends 400 CT images, pauses for 30 seconds, then sends 100 more. How should the router decide when to start AI processing, handle late images and return the result to the right hospital?
 
 ## Three applications, one engine
 
 | Build order | When is the collection ready? | Where does the output go? |
 | --- | --- | --- |
-| 1. MediaRelay (media) | BlueFrame Studios supplies a manifest listing the required video, audio and subtitles. | An encoder returns the output for distribution to approved partners. |
-| 2. ScanRelay (healthcare) | A hospital sends a study with an unknown final count. A timed policy determines when to release it. | The AI result returns to the originating hospital. |
+| 1. ScanRelay (healthcare) | A hospital sends a study with an unknown final count. A timed policy determines when to release it. | The AI result returns to the originating hospital. |
+| 2. MediaRelay (media) | BlueFrame Studios supplies a manifest listing the required video, audio and subtitles. | An encoder returns the output for distribution to approved partners. |
 | 3. FinRelay (finance) | Merchant, gateway and bank files for the same merchant and business date pass validation. | A reconciliation service produces reports for authorized accounting, investigation and audit destinations. |
 
-Start with MediaRelay. Small generated files and a simulated encoder let us prove the workflow locally. Increase file size, concurrency and destination count independently. ScanRelay then tests a different readiness policy, and FinRelay tests whether the engine can combine independent sources without special cases in the scheduler.
+Start with ScanRelay to explore study readiness and reliable delivery in a familiar domain. MediaRelay tests large-file distribution to partners. FinRelay tests whether the engine can combine independent sources.
 
 ## Engineering roadmap
 
@@ -26,17 +26,17 @@ The [18-milestone roadmap](docs/RELAYCORE_ROADMAP.md) pairs each implementation 
 
 | Milestones | What we plan to demonstrate |
 | --- | --- |
-| 01–04 | A MediaRelay prototype, duplicate detection and manifest readiness |
+| 01–04 | A ScanRelay prototype, duplicate detection and timed readiness |
 | 05–08 | Persistent claims, authorized routing, verified transfers and traceable results |
 | 09–12 | Durable work, failure recovery, scheduling and capacity measurements |
-| 13–16 | ScanRelay, shared engine extraction, a public API and a FinRelay plugin |
+| 13–16 | MediaRelay, shared engine extraction, a public API and a FinRelay plugin |
 | 17–18 | Recovery during upgrades and a repeatable three-industry demonstration |
 
 ## First experiment
 
-**Workflow C — media distribution.** BlueFrame Studios sends a synthetic video, audio track and subtitles (A, B and C). RelayCore sends the package to an approved encoder, receives the encoded output and delivers it to an authorized distribution partner. The partner serves viewers. Repeat with receipts A, B and B. The second run must identify C as missing and hold processing.
+**Workflow A — round-trip processing.** Hospital A sends synthetic images A, B and C. A simulated batch-end event triggers routing to an approved AI provider. Verify delivery, start one job and return one traceable result to Hospital A. Repeat with receipts A, B and B. The second run must identify C as missing and hold processing.
 
-ScanRelay provides a [healthcare comparison and workload model](docs/SCANRELAY.md). The [CT event trace](docs/CT_TRACE.md) explores what happens when a new file arrives exactly as the readiness timer expires. All healthcare examples use synthetic data for non-clinical engineering exercises.
+ScanRelay provides a [healthcare requirements and workload model](docs/SCANRELAY.md). The [CT event trace](docs/CT_TRACE.md) explores what happens when a new file arrives exactly as the readiness timer expires. All healthcare examples use synthetic data for non-clinical engineering exercises.
 
 ## Shareable documents
 

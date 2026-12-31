@@ -2,19 +2,19 @@
 
 ## Three discovery cases
 
-Start with MediaRelay and use the other two cases to challenge assumptions before designing a shared engine. All identifiers, payloads and results are synthetic.
+Start with ScanRelay and use the other two cases to challenge assumptions before designing a shared engine. All identifiers, payloads and results are synthetic.
 
 | Application | Example failure | Question for the customer |
 | --- | --- | --- |
-| MediaRelay | The studio sends a corrected video after encoding starts. | Which version may each partner publish, and who approves a replacement? |
 | ScanRelay | The quiet timer expires just as the next group of CT images arrives. | Should we hold late images for review or create a new processing version? |
+| MediaRelay | The studio sends a corrected video after encoding starts. | Which version may each partner publish, and who approves a replacement? |
 | FinRelay | The bank file arrives after midnight for yesterday’s business date. | Which date and time zone govern the deadline, and who can approve a corrected batch? |
 
 For FinRelay, group by tenant, merchant and business date. Check the expected input roles against authorized senders. A second gateway file cannot replace the bank file. Keep missing inputs visible after the deadline. Route only the approved report types to each recipient.
 
-**Workflow C — media distribution**
+**Workflow A — healthcare round trip**
 
-“Send each ready package to an approved encoder. Start processing once, receive the encoded output and deliver it to our authorized distribution partners. If something goes wrong, tell me what happened.”
+“Send each ready study to an approved AI provider. Start one job per authorized dispatch and return the result to our hospital. If something goes wrong, tell me what happened.”
 
 Read that sentence as the engineer responsible for a failed transfer. What evidence would you need before telling the customer that the batch was delivered?
 
@@ -24,10 +24,10 @@ Start with one example. Record the customer's words, ask for a counterexample an
 
 | Customer phrase | What to establish | Example to discuss |
 | --- | --- | --- |
-| “Each batch” | Which identifiers group files and where they are unique | Two senders both use batch 42. |
+| “Each study” | Which identifiers group files and where they are unique | Two senders both use batch 42. |
 | “As soon as it is ready” | What the sender can actually tell us and how much delay is acceptable | A source pauses after 400 files and sends another 100. |
 | “Start processing once” | What counts as the same job and how to verify a previous attempt | A processor starts work but its reply is lost. |
-| “Deliver to our partners” | Which outputs each partner requires and what confirms receipt | The streaming platform confirms delivery while the archive is offline. |
+| “Return the result” | Which system at the originating hospital should receive it and what confirms receipt | AI succeeds while the hospital is offline. |
 
 **Worked example from the routing requirement**
 
@@ -35,7 +35,7 @@ Given a source with no approved destination, when its batch becomes ready, the r
 
 ## 1. Define the promises
 
-Use synthetic files A, B and C from BlueFrame Studios (video, audio and subtitles). Start with one encoder and one streaming partner. For the multi-partner case, establish which destinations are required before declaring the project complete. For the first demo, a simulated batch-end event tells us when to evaluate the batch. The [CT experiment](CT_TRACE.md) explores what happens without that signal.
+Use synthetic images A, B and C from Hospital A. Start with one study, one approved AI provider and a simulated hospital receiver. For the first demo, a simulated batch-end event tells us when to evaluate the batch. The [CT experiment](CT_TRACE.md) explores what happens without that signal.
 
 | Promise | Evidence RelayCore needs | Failure case and expected response |
 | --- | --- | --- |
@@ -44,15 +44,15 @@ Use synthetic files A, B and C from BlueFrame Studios (video, audio and subtitle
 | Authorized | The source is permitted to send this task to this destination. | No route qualifies. Record the reason and send zero files. |
 | Delivered | The destination confirms the exact expected file IDs for this dispatch. | Receipts A, B, B leave C unconfirmed. Keep processing on hold. |
 | Processed | The worker reports successful completion for this job and supplies a correlated result. | The worker fails after delivery. Keep delivery confirmed and record the job failure separately. |
-| Distributed | Each required partner confirms its assigned outputs. | One partner is offline. Keep its delivery pending and preserve the successful job and other receipts. |
+| Returned | Hospital A acknowledges the result for the correct study and version. | If Hospital A is offline, preserve job success and keep result delivery pending. |
 
 ## 2. Draw the boundary (HLD)
 
-The source owns the originals. RelayCore owns its intake record, routing decision, frozen file list and progress log. The destination owns the facts about what it accepted and ran. Each distribution partner confirms its own delivery and handles any further distribution to viewers. Only the synthetic generator knows the future arrivals in the CT experiment.
+The source owns the originals. RelayCore owns its intake record, routing decision, frozen file list and progress log. The destination owns the facts about what it accepted and ran. The originating hospital confirms result receipt. Only the synthetic generator knows the future arrivals in the CT experiment.
 
 ```mermaid
 flowchart LR
-    S[BlueFrame Studios] -->|Synthetic files| I
+    S[Hospital A] -->|Synthetic files| I
     subgraph RelayCore
         I[Intake] --> R[Readiness and routing]
         R --> D[Dispatch and verification]
@@ -62,21 +62,21 @@ flowchart LR
     P -->|Receipts| D
     J -->|Start job| P
     P -->|Result| J
-    J -->|Encoded output| T[Authorized partner]
-    T -->|Receipt| J
+    J -->|AI result| S
+    S -->|Receipt| J
 ```
 
 ## 3. Name the records and rules (LLD)
 
 | Record | Synthetic example | What it identifies |
 | --- | --- | --- |
-| Collection | BlueFrame Studios / project 42 | A group within one source. Another studio can reuse 42. |
-| File | BlueFrame Studios / project 42 / C | One member of that collection. Receiving C again is another arrival. |
+| Collection | Hospital A / study 42 | A group within one source. Another hospital can reuse 42. |
+| File | Hospital A / study 42 / C | One member of that collection. Receiving C again is another arrival. |
 | Dispatch | D1 | One frozen revision, task and destination. Its manifest is the exact list A, B, C. |
 | Job | J1 | One logical processing request for D1. Replaying the same request keeps its identity. |
-| Result | R1 | Output of J1, traceable through D1 to BlueFrame Studios and the original project revision. |
+| Result | R1 | Output of J1, traceable through D1 to Hospital A and the original study revision. |
 
-Track each stage separately. Transfer can move from pending to sending to confirmed. An uncertain receipt puts verification on hold. A job can move from pending to running to succeeded or failed. A successful job creates pending deliveries for the assigned partners. Track each receipt by partner and output ID.
+Track each stage separately. Transfer can move from pending to sending to confirmed. An uncertain receipt puts verification on hold. A job can move from pending to running to succeeded or failed. A successful job makes the result pending for return. Associate each receipt with the originating site, study revision and result ID.
 
 **Invariant**
 
@@ -88,10 +88,9 @@ An event trace is a list of observations in order. At each step ask what the rou
 
 ```mermaid
 sequenceDiagram
-    participant S as BlueFrame Studios
+    participant S as Hospital A
     participant R as RelayCore
-    participant P as Approved encoder
-    participant T as Distribution partner
+    participant P as Approved AI provider
     S->>R: A, B, C and simulated batch-end
     R->>R: Check permission and freeze D1 with A, B, C
     R->>P: Transfer D1
@@ -100,8 +99,8 @@ sequenceDiagram
         P-->>R: Confirm C
         R->>P: Start J1 for D1
         P-->>R: J1 succeeded with R1
-        R->>T: Deliver R1
-        T-->>R: Acknowledge R1
+        R->>S: Return R1
+        S-->>R: Acknowledge R1
     else Reply for C lost
         Note over P: C was stored
         R->>R: Record C as uncertain and hold J1
@@ -124,12 +123,12 @@ The generator can compare the frozen list with the eventual 500. At 10:00:40 a r
 
 ## 6. Check your understanding
 
-Try a fresh trace without looking at the diagram. The processor confirms C, A, B in that order. BlueFrame Studios repeats batch-end. The job succeeds, then the distribution partner goes offline before acknowledging the result. Which IDs should appear in the trace? How many jobs should exist? Which operation is still uncertain?
+Try a fresh trace without looking at the diagram. The processor confirms C, A, B in that order. Hospital A repeats batch-end. The job succeeds, then Hospital A goes offline before acknowledging the result. Which IDs should appear in the trace? How many jobs should exist? Which operation is still uncertain?
 
 <details>
 <summary>Compare your answer</summary>
 
-The IDs match despite arrival order. In the first in-process demo, replaying batch-end for the same dispatch must leave one input dispatch, one job J1 and one result R1. Partner delivery of R1 is unconfirmed. Preserve the job success and investigate result delivery only.
+The IDs match despite arrival order. In the first in-process demo, replaying batch-end for the same dispatch must leave one input dispatch, one job J1 and one result R1. Delivery of R1 to Hospital A is unconfirmed. Preserve the job success and investigate result delivery only.
 
 </details>
 

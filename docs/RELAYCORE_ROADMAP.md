@@ -2,20 +2,20 @@
 
 Build a system that moves large files to approved destinations, verifies delivery, starts processing and tracks every result. The hardest question comes after a failure. What can we safely do next?
 
-Phase 1, Milestone 01 is in progress. Gather requirements for all three applications. Build MediaRelay first in a Python modular monolith, then use ScanRelay and FinRelay to test whether the design is reusable.
+Phase 1, Milestone 01 is in progress. Build ScanRelay first in a Python modular monolith. Use MediaRelay and FinRelay to test whether the design is reusable.
 
 ## Why this order?
 
-- **MediaRelay first** Generate a manifest and three tiny files locally. A simulated encoder lets us test missing files, retries and partner delivery without codecs, cloud storage or a GPU. Later vary file size and concurrent transfers separately.
-- **ScanRelay second** Generate small image records before testing local DICOM endpoints. An unknown final count introduces timing, late arrivals and a result that must return to its source.
+- **ScanRelay first** Start with synthetic images and a simulated AI provider. A familiar hospital workflow lets us explore duplicate arrivals, uncertain readiness and return-to-source delivery.
+- **MediaRelay second** A studio manifest lists required inputs. Large files and multiple partners test resumable transfers and independent recovery.
 - **FinRelay third** Synthetic CSV files are cheap to generate. The challenge is aligning independent senders, business dates, corrections and audit records. Use these rules to test plugin boundaries.
 
 ## Five phases
 
-- **01–04 — MediaRelay prototype** Group files, handle duplicates and check the studio manifest.
-- **05–08 — Reliable delivery** Claim work safely, verify transfers and track each partner’s outputs.
-- **09–12 — Recovery under load** Survive crashes, compare schedulers and review MediaRelay.
-- **13–16 — Reusable platform** Add ScanRelay, extract RelayCore, expose its API and plug in FinRelay.
+- **01–04 — ScanRelay prototype** Group images, handle duplicates and test readiness.
+- **05–08 — Reliable delivery** Claim studies, verify transfers and return AI results.
+- **09–12 — Recovery under load** Survive crashes, compare schedulers and review ScanRelay.
+- **13–16 — Reusable platform** Add MediaRelay, extract RelayCore, expose its API and plug in FinRelay.
 - **17–18 — Operational readiness** Exercise upgrades and recovery, then demonstrate the system to a peer.
 
 ## How we’ll work
@@ -26,43 +26,43 @@ The first implementation will use Python 3.12, a project-local virtual environme
 
 ## 01 — Requirements and event traces
 
-Use the [Milestone 01 walkthrough](MILESTONE_01.md) to trace a studio package, a CT study and a reconciliation batch. Identify who supplies the inputs, authorizes recipients and confirms delivery.
+Use the [Milestone 01 walkthrough](MILESTONE_01.md) to trace a CT study from Hospital A through an approved AI provider and back. Identify who owns each record and what proves delivery.
 
 - **Backend engineering** Define accepted, delivered and processed as separate events. Write a failure case for each promise the service makes.
 - **High-level design** Draw the system boundary, identify who owns each record and decide which facts only the synthetic generator can know.
 - **Low-level design** Define file, collection, dispatch, job and result identities. Sketch legal state transitions and the rule that a job needs a verified delivery.
 
-**Exit demo** Explain a lost studio receipt, both CT timer orders at 30 seconds and a late bank file. Identify the evidence needed to release each collection.
+**Exit demo** Explain a lost image receipt and replay both CT timer orders at 30 seconds. Explain why a quiet interval cannot establish the final count.
 
 ## 02 — One complete workflow
 
-Create a reproducible project setup, automated tests and continuous integration. Simulate BlueFrame Studios, an encoder and one partner in memory. A, B and C represent video, audio and subtitles.
+Set up automated tests and continuous integration. Simulate Hospital A, an in-memory receiver, a controllable clock and an AI worker. Use three synthetic image IDs.
 
 - **Backend engineering** Learn request validation, structured event logs, error handling and the difference between focused unit tests and a full workflow test.
 - **High-level design** Draw a modular monolith. Give intake, routing, delivery and processing clear responsibilities. Trace the calls between them.
 - **Low-level design** Inject the clock and fake receiver. Use a map for stored files, a fixed list for the batch and sets to compare expected and confirmed IDs.
 
-**Exit demo** Send A, B and C, then signal batch-end. See one input dispatch, one encoding job and one output delivered to an approved partner. Repeat the signal. Report A, B, B in a separate test and verify zero jobs.
+**Exit demo** Send A, B and C, then signal batch-end. Verify one transfer, one AI job and one result at Hospital A. Replay the signal. In a separate run, receipts A, B, B must produce zero jobs.
 
 ## 03 — Identity, isolation and duplicate intake
 
-Receive synthetic files from two studios that reuse a project label. Group each studio’s files by project while retaining the order of arrivals.
+Handle out-of-order arrivals from two hospitals that reuse a study label. Group instances by source, study and series while retaining arrival order.
 
 - **Backend engineering** Validate identifiers and track total arrivals, unique instances and eligible files. Distinguish a safe replay from conflicting content.
 - **High-level design** Define the tenant boundary. Decide where the sender’s identity comes from and how to isolate each organization’s data and configuration.
-- **Low-level design** Design composite keys for source and collection. Index files by file ID within the project. Compare a content fingerprint on ID collisions.
+- **Low-level design** Key studies by source and Study Instance UID. Index by SOP Instance UID within each study. Compare content fingerprints on collisions.
 
 **Exit demo** Replay B, A, B at both sites. Each has two unique files and three arrivals. Change the bytes of the repeated B and show a conflict without overwriting the original.
 
 ## 04 — Readiness and late arrivals
 
-Replace batch-end with a studio manifest of required files and checksums. A deadline triggers an alert for a missing file. Only verified inputs satisfy the manifest.
+Replace batch-end with a configurable quiet period. Only the generator knows that 500 images will arrive. Record a reason for every hold or release.
 
-- **Backend engineering** Validate content against expected IDs and checksums. Handle a manifest that arrives after the files and report missing inputs.
+- **Backend engineering** Compare timers reset by any arrival and by a new eligible instance. Recheck stale deadlines. Measure premature starts and wait time.
 - **High-level design** Compare a quiet period with an explicit list of required files. Decide whether late data opens a new version or requires review.
 - **Low-level design** Use the Strategy pattern for readiness rules. Pass in a clock, record a revision and return a decision with a reason and next check time.
 
-**Exit demo** Omit subtitles, replay audio and advance past the deadline. Verify a hold and alert. Supply valid subtitles and release once. Preserve the frozen revision if a corrected video arrives.
+**Exit demo** Test before, at and after 30 seconds. Run both event orders after 400 images. Preserve claimed lists. Hold studies with no eligible images or missing required history.
 
 ## 05 — Persistence and worker ownership
 
@@ -86,17 +86,17 @@ Select destinations using source permissions, data type and task. Support one ro
 
 ## 07 — Transfer and reconciliation
 
-Use generated media files between local endpoints. Record the outcome of each file separately for each destination. Simulate a full local buffer.
+Transfer generated DICOM instances between local endpoints. Record outcomes per instance and destination. Simulate a full local buffer.
 
 - **Backend engineering** Practice streaming I/O, timeouts, integrity checks and receipt reconciliation. Accept new work only while the system can retain it.
 - **High-level design** Separate transfer instructions from file bytes. Compare direct streaming with temporary storage when the source may go offline.
 - **Low-level design** Build an Adapter for the protocol. Represent confirmed, failed and uncertain outcomes explicitly. Track which destinations can verify earlier receipts.
 
-**Exit demo** Interrupt a 100 MiB synthetic file at 95 MiB. Resume from the receiver’s verified offset where supported and verify the final checksum. Hold an uncertain transfer if safe replay is impossible.
+**Exit demo** Interrupt delivery after 499 of 500 images. Reconcile IDs and resume missing work. Lose an acknowledgement and hold for review if verification and safe replay are impossible.
 
 ## 08 — Processing jobs and result delivery
 
-Start a job after all expected IDs are confirmed. Track processing and delivery of its output to each authorized distribution partner as separate operations.
+Start AI only after all expected IDs are confirmed. Track job execution and delivery of the result to the originating hospital independently.
 
 - **Backend engineering** Handle duplicate callbacks, out-of-order events and idempotent retries. Associate every result with the original job and tenant.
 - **High-level design** Define the boundary between local job records and external execution. Document the evidence each provider offers for detecting a replay.
@@ -132,27 +132,27 @@ Build a repeatable load generator. Compare two four-worker scheduling policies u
 - **High-level design** Estimate service capacity, required storage and time to drain a backlog. Identify the bottleneck before increasing worker count.
 - **Low-level design** Implement interchangeable schedulers. Compare three priority workers plus one normal worker with two priority and two shared workers.
 
-**Exit demo** Run the MediaRelay load ramp and pause one partner. Report waits, throughput and completions by studio and class. Explain any missed targets and show that normal work keeps moving.
+**Exit demo** Run the ScanRelay load ramp and outage drill. Report waits and completions by site and priority. Explain any missed targets and check that normal work keeps moving.
 
 ## 12 — First architecture review
 
-Onboard another studio with a different manifest, provider and output format. Predict which modules will change.
+Onboard another hospital with a longer quiet period, a different provider and JSON-only results. Predict which modules will change.
 
 - **Backend engineering** Practice configuration validation, compatible output formats, database migrations and restoring accepted work from a backup.
 - **High-level design** Use load and recovery evidence to decide which modules should run together. Compare the operating cost of another service with its scaling benefit.
 - **Low-level design** Review module dependencies, cohesion and interface size. Identify where a site-specific rule has leaked into shared code.
 
-**Exit demo** Compare predicted and actual changes. Restore a backup, reconcile work and defend one deployment decision in an architecture decision record. This completes the MediaRelay review.
+**Exit demo** Compare predicted and actual changes. Restore a backup, reconcile work and defend one deployment decision in an architecture decision record. This completes the ScanRelay review.
 
-## 13 — ScanRelay and uncertain readiness
+## 13 — MediaRelay and partner distribution
 
-Model a hospital sending a synthetic CT study to an approved AI processor. Return the result to the originating hospital. Compare unknown arrival counts with an explicit studio file list.
+BlueFrame Studios sends video, audio and subtitles to an encoder. Verify inputs against the studio manifest and distribute outputs to approved partners.
 
-- **Backend engineering** Group by source, study and series. Deduplicate by instance ID within a study. Track unique arrivals separately from repeated receipts.
+- **Backend engineering** Stream bounded chunks, verify checksums and resume at confirmed offsets where supported. Track each partner’s delivery separately.
 - **High-level design** Compare a few very large files with thousands of small ones. Decide when to stage data locally and how to budget temporary space.
-- **Low-level design** Map study identifiers to collections and isolate DICOM details in a healthcare adapter. Compare a quiet-period policy with the studio manifest policy.
+- **Low-level design** Group by studio and project. Implement a manifest policy and media adapter. Compare partner distribution with return-to-source delivery.
 
-**Exit demo** Replay both CT timer orders and interrupt a synthetic DICOM transfer after 499 of 500 files. Verify missing IDs and return the result only to the originating hospital. Rerun MediaRelay.
+**Exit demo** Hold a missing subtitle track. Interrupt a 100 MiB upload at 95 MiB and verify the resumed file. Retry only the failed partner. Rerun ScanRelay tests.
 
 ## 14 — Extract the reusable RelayCore engine
 
@@ -196,7 +196,7 @@ Package a repeatable local deployment. Run multiple workers and introduce a shar
 
 ## 18 — Capstone and architecture defense
 
-Run MediaRelay, ScanRelay and FinRelay through one engine. Choose connectors, grouping, readiness and delivery policies through configuration. Present a reproducible benchmark and failure timeline.
+Run ScanRelay, MediaRelay and FinRelay through one engine. Choose connectors, grouping, readiness and delivery policies through configuration. Present a reproducible benchmark and failure timeline.
 
 - **Backend engineering** Publish API examples, operating instructions, test results and a trace from submission to result. Separate measured limits from proposed targets.
 - **High-level design** Defend the deployment diagram, capacity calculations and failure boundaries. Explain which component you would scale first and why.
@@ -208,8 +208,8 @@ Run MediaRelay, ScanRelay and FinRelay through one engine. Choose connectors, gr
 
 Use generated inputs only. Treat these as proposed experiments. Record measured results separately.
 
-- **MediaRelay** Start with three tiny payloads. Stream 1, 10 and 100 MiB files with one worker, then hold size fixed and try 1, 2 and 4 workers. Record throughput, peak memory, retry bytes and backlog drain time after a partner outage.
 - **ScanRelay** Replay 400 images, a 30-second pause and 100 more. Compare early releases and delay after the last image. Track files per second and study isolation.
+- **MediaRelay** Start with three tiny payloads. Stream 1, 10 and 100 MiB files with one worker, then hold size fixed and try 1, 2 and 4 workers. Record throughput, peak memory, retry bytes and backlog drain time after a partner outage.
 - **FinRelay** Generate 100, 1,000 and 10,000 rows per source. Measure rows per second, memory and discrepancy accuracy against known missing and duplicate IDs.
 
 ### ScanRelay reference targets
