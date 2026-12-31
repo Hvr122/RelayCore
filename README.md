@@ -2,13 +2,23 @@
 
 RelayCore is a proposed routing engine for large files and the jobs that depend on them. It will group incoming files, decide when a batch is ready, select approved destinations, verify delivery and track processing through to the result.
 
-**Current stage — design and planning.** The first experiment uses synthetic inputs in one process. The performance figures in the plan are targets for future experiments.
+**Phase 1, Milestone 01 — requirements and event traces.** Start with the [guided walkthrough](docs/MILESTONE_01.md). The first implementation will be a Python 3.12 modular monolith using synthetic inputs. The performance figures in the plan are targets for future experiments.
+
+One process keeps the first workflow easy to trace and test. Each module will own its records and expose operations through an explicit interface. At the architecture review, use throughput and failure-recovery measurements to decide whether independent deployment would justify the extra network calls and operational complexity.
 
 ## The problem
 
 A studio loses its connection at the end of a 100 GB upload. The encoder may have accepted the file before the reply disappeared. How can we tell whether to resume, retry, start encoding or ask for review?
 
-The same question comes up when a hospital sends hundreds of images or a factory collects several camera views of a part. Each workflow has its own definition of readiness. We want to discover how much of the delivery, recovery and scheduling logic they can share.
+## Three applications, one engine
+
+| Build order | When is the collection ready? | Where does the output go? |
+| --- | --- | --- |
+| 1. MediaRelay (media) | BlueFrame Studios supplies a manifest listing the required video, audio and subtitles. | An encoder returns the output for distribution to approved partners. |
+| 2. ScanRelay (healthcare) | A hospital sends a study with an unknown final count. A timed policy determines when to release it. | The AI result returns to the originating hospital. |
+| 3. FinRelay (finance) | Merchant, gateway and bank files for the same merchant and business date pass validation. | A reconciliation service produces reports for authorized accounting, investigation and audit destinations. |
+
+Start with MediaRelay. Small generated files and a simulated encoder let us prove the workflow locally. Increase file size, concurrency and destination count independently. ScanRelay then tests a different readiness policy, and FinRelay tests whether the engine can combine independent sources without special cases in the scheduler.
 
 ## Engineering roadmap
 
@@ -16,20 +26,21 @@ The [18-milestone roadmap](docs/RELAYCORE_ROADMAP.md) pairs each implementation 
 
 | Milestones | What we plan to demonstrate |
 | --- | --- |
-| 01–04 | A single-process workflow, duplicate detection and timing experiments |
+| 01–04 | A MediaRelay prototype, duplicate detection and manifest readiness |
 | 05–08 | Persistent claims, authorized routing, verified transfers and traceable results |
 | 09–12 | Durable work, failure recovery, scheduling and capacity measurements |
-| 13–16 | A media workflow, a shared engine, a public API and a manufacturing integration |
+| 13–16 | ScanRelay, shared engine extraction, a public API and a FinRelay plugin |
 | 17–18 | Recovery during upgrades and a repeatable three-industry demonstration |
 
 ## First experiment
 
-Send synthetic files A, B and C to a simulated destination. Confirm all three, start one job and return one result. Repeat with receipts A, B and B. The second run must identify C as missing and hold processing.
+**Workflow C — media distribution.** BlueFrame Studios sends a synthetic video, audio track and subtitles (A, B and C). RelayCore sends the package to an approved encoder, receives the encoded output and delivers it to an authorized distribution partner. The partner serves viewers. Repeat with receipts A, B and B. The second run must identify C as missing and hold processing.
 
-ScanRelay provides the [first use case and workload model](docs/SCANRELAY.md). The [CT event trace](docs/CT_TRACE.md) explores what happens when a new file arrives exactly as the readiness timer expires. All healthcare examples use synthetic data for non-clinical engineering exercises.
+ScanRelay provides a [healthcare comparison and workload model](docs/SCANRELAY.md). The [CT event trace](docs/CT_TRACE.md) explores what happens when a new file arrives exactly as the readiness timer expires. All healthcare examples use synthetic data for non-clinical engineering exercises.
 
 ## Shareable documents
 
+Use the [current roadmap PDF](docs/RelayCore-Roadmap.pdf) for the three applications and milestone tests. The following earlier proposals predate the choice of finance as the third industry.
+
 - [Project pitch](docs/RelayCore-Project-Pitch.pdf)
 - [Five-phase overview and suggested technology stack](docs/RelayCore-Complete-Engineering-Roadmap.pdf)
-- [Detailed implementation and learning roadmap](docs/RelayCore-Roadmap.pdf)
